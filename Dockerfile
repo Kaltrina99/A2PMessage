@@ -1,5 +1,5 @@
-# Use the official .NET 9 SDK image for build
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+# Use the official .NET 10 SDK image for build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Copy csproj and restore as distinct layers
@@ -12,8 +12,8 @@ COPY . .
 WORKDIR "/src/MessagingQueueApp"
 RUN dotnet publish "MessagingQueueApp.csproj" -c Release -o /app/publish
 
-# Use the official .NET 9 runtime image for the app
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS final
+# Use the official .NET 10 runtime image for the app
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=build /app/publish .
 

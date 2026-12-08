@@ -7,13 +7,15 @@ namespace MessagingQueueApp.Services;
 public class MessageRepository
 {
     private readonly string _connStr;
+
     public MessageRepository(string connStr)
     {
-        _connStr = connStr;
-        Initialize().Wait();
+        _connStr = string.IsNullOrWhiteSpace(connStr)
+            ? throw new ArgumentException("A database connection string is required.", nameof(connStr))
+            : connStr;
     }
 
-    private async Task Initialize()
+    public async Task InitializeAsync()
     {
         using var conn = new NpgsqlConnection(_connStr);
         await conn.ExecuteAsync(@"
@@ -24,8 +26,8 @@ public class MessageRepository
                 content TEXT NOT NULL,
                 status INT NOT NULL,
                 retrycount INT NOT NULL,
-                createdat TIMESTAMP NOT NULL,
-                processedat TIMESTAMP NULL,
+                createdat TIMESTAMPTZ NOT NULL,
+                processedat TIMESTAMPTZ NULL,
                 priority INT NOT NULL DEFAULT 1
             );
         ");
@@ -48,15 +50,16 @@ public class MessageRepository
     public virtual async Task<IEnumerable<Message>> GetAllAsync()
     {
         using var conn = new NpgsqlConnection(_connStr);
-        return await conn.QueryAsync<Message>("SELECT * FROM messages");
+        return await conn.QueryAsync<Message>("SELECT * FROM messages ORDER BY createdat DESC");
     }
 
-    public virtual async Task UpdateStatusAsync(Guid id, MessageStatus status, int retryCount = 0)
+    public virtual async Task<bool> UpdateStatusAsync(Guid id, MessageStatus status, int retryCount = 0)
     {
         using var conn = new NpgsqlConnection(_connStr);
-        await conn.ExecuteAsync(
+        var affectedRows = await conn.ExecuteAsync(
             "UPDATE messages SET status=@status, retrycount=@retryCount, processedat=CASE WHEN @status=2 THEN NOW() ELSE processedat END WHERE id=@id",
             new { id, status, retryCount });
+        return affectedRows > 0;
     }
 
     public virtual async Task<Dictionary<MessageStatus, int>> GetStatsByStatusAsync()
@@ -93,6 +96,4 @@ public class MessageRepository
         using var conn = new NpgsqlConnection(_connStr);
         return await conn.QueryAsync<Message>("SELECT * FROM messages WHERE status = @Status ORDER BY createdat ASC", new { Status = (int)status });
     }
-
-
 }

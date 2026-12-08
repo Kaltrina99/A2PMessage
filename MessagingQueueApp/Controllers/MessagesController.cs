@@ -1,8 +1,6 @@
 using MessagingQueueApp.Models;
 using MessagingQueueApp.Services;
 using Microsoft.AspNetCore.Mvc;
-using Serilog;
-using ILogger = Serilog.ILogger;
 
 namespace MessagingQueueApp.Controllers;
 
@@ -12,13 +10,11 @@ public class MessagesController : ControllerBase
 {
     private readonly Producer _producer;
     private readonly MessageRepository _repo;
-    private readonly ILogger _logger;
 
-    public MessagesController(Producer producer, MessageRepository repo, ILogger logger)
+    public MessagesController(Producer producer, MessageRepository repo)
     {
         _producer = producer;
         _repo = repo;
-        _logger = logger;
     }
 
     [HttpPost]
@@ -26,6 +22,8 @@ public class MessagesController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(msg.Recipient) || string.IsNullOrWhiteSpace(msg.Content))
             return BadRequest("Recipient and content required.");
+        if (!Enum.IsDefined(msg.Type))
+            return BadRequest("A valid message type is required.");
 
         var id = await _producer.ProduceAsync(msg);
         return Accepted(new { id });
@@ -70,7 +68,12 @@ public class MessagesController : ControllerBase
     [HttpPost("{id}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] MessageStatusUpdateRequest request)
     {
-        await _repo.UpdateStatusAsync(id, request.Status, request.RetryCount);
+        if (!Enum.IsDefined(request.Status) || request.RetryCount < 0)
+            return BadRequest("A valid status and non-negative retry count are required.");
+
+        if (!await _repo.UpdateStatusAsync(id, request.Status, request.RetryCount))
+            return NotFound();
+
         return NoContent();
     }
 
