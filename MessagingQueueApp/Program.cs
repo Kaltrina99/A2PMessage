@@ -13,31 +13,31 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// Register message repository and queue
+// Register the repository and the single queue consumer.
 builder.Services.AddSingleton<MessageRepository>(sp =>
 {
     var cfg = sp.GetRequiredService<IConfiguration>();
-    return new MessageRepository(cfg.GetConnectionString("DefaultConnection"));
+    var connectionString = cfg.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException(
+            "Configure the database connection with ConnectionStrings__DefaultConnection.");
+    return new MessageRepository(connectionString);
 });
 builder.Services.AddSingleton<IQueueProvider, InMemoryQueue>();
-builder.Services.AddSingleton<MessageProcessor>();
+builder.Services.AddHostedService<MessageProcessor>();
 builder.Services.AddSingleton<Producer>();
-builder.Services.AddHostedService<Consumer>();
 var app = builder.Build();
+
+await app.Services.GetRequiredService<MessageRepository>().InitializeAsync();
 
 // Use Swagger for API docs
 app.UseSwagger();
 app.UseSwaggerUI();
 
-// Serve static files and default files (for /Dashboard)
-app.UseDefaultFiles(); // Serves index.html by default
+// Serve the landing page and static dashboard/consumer pages.
+app.UseDefaultFiles();
 app.UseStaticFiles();
 
-
 app.MapControllers();
-
-// Start background message processor
-app.Services.GetRequiredService<MessageProcessor>().Start();
 
 app.Run();
 public partial class Program { }

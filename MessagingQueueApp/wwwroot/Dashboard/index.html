@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <title>Messaging Queue Dashboard</title>
+    <title>A2PMessage | Dashboard</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
 </head>
 <body class="bg-light">
     <div class="container py-4">
-        <h1 class="mb-4">Messaging Queue Dashboard</h1>
+        <h1 class="mb-4">A2PMessage Dashboard</h1>
+        <div id="dashboardStatus" class="alert alert-danger" role="status" aria-live="polite" hidden></div>
 
         <div class="row mb-3">
             <div class="col-md-4">
@@ -70,53 +71,60 @@
 
         async function fetchStats() {
             const res = await fetch('/api/messages/stats');
+            if (!res.ok) throw new Error('Unable to load message statistics.');
             return res.json();
         }
 
-        // You might want to create a new API endpoint /api/queue/depth or
-        // estimate queue depth as total Pending messages from stats
         async function fetchQueueDepth() {
-            const stats = await fetchStats();
-            return stats.Pending || 0;
+            const res = await fetch('/api/metrics');
+            if (!res.ok) throw new Error('Unable to load queue metrics.');
+            const metrics = await res.json();
+            return metrics.queueDepth;
         }
 
         async function renderStats() {
-            const stats = await fetchStats();
-            const queueDepth = await fetchQueueDepth();
+            const status = document.getElementById('dashboardStatus');
+            try {
+                const [stats, queueDepth] = await Promise.all([fetchStats(), fetchQueueDepth()]);
 
-            document.getElementById("queueDepth").textContent = queueDepth;
-            document.getElementById("processedCount").textContent = stats.Processed || 0;
+                document.getElementById("queueDepth").textContent = queueDepth;
+                document.getElementById("processedCount").textContent = stats.Processed || 0;
 
-            const errors = stats.Failed || 0;
-            const total = Object.values(stats).reduce((a, b) => a + b, 0);
-            document.getElementById("errorRate").textContent = total ? Math.round(errors / total * 100) + "%" : "0%";
+                const errors = stats.Failed || 0;
+                const total = Object.values(stats).reduce((a, b) => a + b, 0);
+                document.getElementById("errorRate").textContent = total ? Math.round(errors / total * 100) + "%" : "0%";
 
-            const labels = Object.keys(stats);
-            const data = Object.values(stats);
+                const labels = Object.keys(stats);
+                const data = Object.values(stats);
 
-            if (!statsChart) {
-                const ctx = document.getElementById('statsChart').getContext('2d');
-                statsChart = new Chart(ctx, {
-                    type: 'bar',
-                    data: {
-                        labels,
-                        datasets: [{
-                            label: 'Messages by Status',
-                            data,
-                            backgroundColor: 'rgba(54, 162, 235, 0.7)'
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        scales: {
-                            y: { beginAtZero: true }
+                if (!statsChart) {
+                    const ctx = document.getElementById('statsChart').getContext('2d');
+                    statsChart = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels,
+                            datasets: [{
+                                label: 'Messages by Status',
+                                data,
+                                backgroundColor: 'rgba(54, 162, 235, 0.7)'
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            scales: {
+                                y: { beginAtZero: true }
+                            }
                         }
-                    }
-                });
-            } else {
-                statsChart.data.labels = labels;
-                statsChart.data.datasets[0].data = data;
-                statsChart.update();
+                    });
+                } else {
+                    statsChart.data.labels = labels;
+                    statsChart.data.datasets[0].data = data;
+                    statsChart.update();
+                }
+                status.hidden = true;
+            } catch {
+                status.textContent = 'Dashboard data is temporarily unavailable.';
+                status.hidden = false;
             }
         }
 
@@ -141,12 +149,14 @@
             const resultDiv = document.getElementById('produceResult');
             if (res.ok) {
                 const data = await res.json();
-                resultDiv.innerHTML = `<div class="alert alert-success">Message sent successfully! ID: ${data.id}</div>`;
+                resultDiv.className = 'alert alert-success';
+                resultDiv.textContent = `Message sent successfully! ID: ${data.id}`;
                 e.target.reset();
                 renderStats(); // Refresh stats on new message
             } else {
                 const error = await res.text();
-                resultDiv.innerHTML = `<div class="alert alert-danger">Error sending message: ${error}</div>`;
+                resultDiv.className = 'alert alert-danger';
+                resultDiv.textContent = `Error sending message: ${error}`;
             }
         });
 
